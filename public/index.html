@@ -1309,9 +1309,197 @@ render();
 
 }
 
-
 /* BUTTON EVENTS */
+
+
+/* GENERATE ALL IMAGES */
 
 $('generate').onclick=()=>{
 
-if(!jobs.
+if(!jobs.length){
+return alert('Load your prompts first.');
+}
+
+if(!jobs.some(j=>j.status==='queued')){
+return alert('No queued prompts available.');
+}
+
+pump();
+
+};
+
+
+/* PAUSE AND RESUME */
+
+$('pause').onclick=()=>{
+
+if(!running)return;
+
+paused=!paused;
+
+$('pause').textContent=
+paused?'RESUME QUEUE':'PAUSE QUEUE';
+
+$('status').textContent=
+paused?'Queue paused':'Queue resumed';
+
+};
+
+
+/* RETRY FAILED IMAGES */
+
+$('retry').onclick=()=>{
+
+if(running)return;
+
+jobs.forEach(j=>{
+
+if(j.status==='failed'){
+
+j.status='queued';
+j.error='';
+
+}
+
+});
+
+render();
+
+pump();
+
+};
+
+
+/* CLEAR SAVED BATCH */
+
+$('clearBatch').onclick=async()=>{
+
+if(running){
+
+return alert(
+'Wait for the current generation to finish before clearing the batch.'
+);
+
+}
+
+if(!confirm(
+'Delete all saved images and prompts from this batch?'
+)){
+return;
+}
+
+jobs=[];
+
+try{
+
+await clearStore();
+
+render();
+
+$('status').textContent='Batch cleared';
+
+}catch(e){
+
+alert('Could not clear batch: '+e.message);
+
+}
+
+};
+
+
+/* DOWNLOAD ALL IMAGES AS ZIP */
+
+$('zip').onclick=async()=>{
+
+const completed=jobs.filter(
+j=>j.status==='success'&&j.data
+);
+
+if(!completed.length){
+
+return alert('No completed images to download.');
+
+}
+
+if(typeof JSZip==='undefined'){
+
+return alert(
+'ZIP library failed to load. Check your internet connection.'
+);
+
+}
+
+$('zip').disabled=true;
+
+$('status').textContent='Preparing ZIP file...';
+
+try{
+
+const zip=new JSZip();
+
+completed.forEach(j=>{
+
+const base64=j.data.split(',')[1];
+
+const extension=
+j.data.startsWith('data:image/png')?'png':
+j.data.startsWith('data:image/webp')?'webp':'jpg';
+
+zip.file(
+'image-'+String(j.id).padStart(2,'0')+'.'+extension,
+base64,
+{base64:true}
+);
+
+});
+
+const blob=await zip.generateAsync({
+type:'blob'
+});
+
+const url=URL.createObjectURL(blob);
+
+const a=document.createElement('a');
+
+a.href=url;
+
+a.download='realistic-batch-images.zip';
+
+document.body.appendChild(a);
+
+a.click();
+
+a.remove();
+
+setTimeout(
+()=>URL.revokeObjectURL(url),
+30000
+);
+
+$('status').textContent='ZIP downloaded';
+
+}catch(e){
+
+alert('ZIP download failed: '+e.message);
+
+$('status').textContent='ZIP failed';
+
+}
+
+render();
+
+};
+
+
+/* INITIALIZATION */
+
+updateCount();
+
+restore();
+
+
+})();
+</script>
+
+</body>
+</html>
